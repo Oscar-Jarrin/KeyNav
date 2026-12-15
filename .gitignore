@@ -1,2 +1,7 @@
-KeyNavVenv
+KeyNavVenv/
 ExecutablesCreationGuideForMyFutureSelf
+target/
+__pycache__/
+*.pyc
+*.dist/
+
