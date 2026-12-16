@@ -126,31 +126,80 @@ What each layer lets you *see*:
   1. **Inspect first:** `git ls-files | Select-String '__pycache__|\.pyc$|KeyNavVenv|\.dist/'` lists what generated files are tracked now. Predict the result before running it.
   2. **`.gitignore`**: current content is `KeyNavVenv` and `ExecutablesCreationGuideForMyFutureSelf`. Add `target/`, `__pycache__/`, `*.pyc`, `*.dist/` (and make `KeyNavVenv` → `KeyNavVenv/`).
   3. **Untrack caches:** `git rm -r --cached` on each tracked `__pycache__` folder. They stay on disk.
-  4. **Keep the old build, renamed:** `KeyNav.windows.dist/` → `python_windows_dist/` (decided 2026-12-15). The new name no longer matches `*.dist/`, so it stays tracked as a working fallback until the Rust version reaches parity; it is deleted in Layer 6, when the Rust `.exe` ships as a GitHub Release asset.
+  4. **Keep the old build, renamed:** `KeyNav.windows.dist/` → `python_windows_dist/` (decided 2026-12-15). The new name no longer matches `*.dist/`, so it stays tracked as a working fallback until the Rust version reaches parity; it is deleted in Layer 6, when the Rust `.exe` ships as a GitHub Release asset. *(Superseded 2026-12-16: all Python, build included, was removed from branch `rust-windows` and preserved at tag `v1-python`; see CLAUDE.md §1.)*
   5. **Stage the rest:** the diagram move (`linux-wayland/` → `windows/Documentation/`; git detects it as a rename once both sides are staged), `CLAUDE.md`, `PLAN.md`, `CONCEPTS.md`.
   6. **Review before committing:** `git status` and `git diff --cached --stat`. Check nothing unexpected is staged.
   7. **Commit** (one commit, e.g. `chore: repo hygiene before Rust rewrite`).
 - **Done when:** `git status` is clean, step 1 returns nothing, and `git ls-files` shows only source, docs and config.
 
 ### 0.3 Workspace
-- **Goal:** the two-crate skeleton compiles and runs one test.
-- **You will code:**
-  ```
-  keynav/
-    Cargo.toml              # [workspace] members = ["keynav-core", "keynav-windows"]
-    keynav-core/            # cargo new --lib
-      src/lib.rs
-    keynav-windows/         # cargo new (binary), depends on keynav-core by path
-      src/main.rs           # calls a function from keynav-core and prints it
-  ```
+- **Goal:** the two-crate skeleton compiles, runs one test, and the binary calls into the library.
 - **Concepts:** [crates, modules, workspace](CONCEPTS.md#cargo-crates-modules), [tests](CONCEPTS.md#tests).
-- **Example (similar, not the solution):** a library crate `greeter` exposing `pub fn greet(name: &str) -> String`, used from a binary crate in the same workspace via `greeter = { path = "../greeter" }`.
+
+#### Brief
+- **Why two crates:** `keynav-core` (a **library**: `src/lib.rs`, no `main`) holds all logic; `keynav-windows` (a **binary**: `src/main.rs`, produces `keynav-windows.exe`) holds the OS edge. Core's `Cargo.toml` never lists `windows`, so OS code in core *cannot compile*. A rule enforced by the compiler, not by discipline.
+- **Workspace** = one root `Cargo.toml` with no code of its own, just `[workspace] members = [...]`. All members share one `target/` and one `Cargo.lock`. Python analogy: a monorepo whose packages are installed in one venv with `pip install -e`.
+- **Path dependency:** in `keynav-windows/Cargo.toml`, `keynav-core = { path = "../keynav-core" }`. Then `main.rs` writes `keynav_core::version()`. Note the **dash → underscore**: crate *names* may contain `-`, but Rust *identifiers* can't, so Cargo converts it.
+- **`pub`:** items are private to their module by default. Without `pub`, `main.rs` can't see `version()` (Python has no real privacy; `_name` is only a convention).
+- **`&'static str`:** a borrowed string that lives for the whole program. String literals (`"0.1.0"`) are baked into the `.exe`, so they're `'static`. You'll meet lifetimes properly later; here it just means "a literal".
+- **`env!("CARGO_PKG_VERSION")`:** a macro that, at *compile time*, pastes in the `version` field of the crate's `Cargo.toml` as a literal. No runtime file reading.
+- **Unit tests:** a `#[cfg(test)] mod tests { use super::*; #[test] fn name() { ... } }` block at the bottom of the file. `#[cfg(test)]` = "only compile this when testing", so tests add nothing to the release `.exe`. `use super::*` imports everything from the parent module (the file), including private items. `assert!(cond)` panics if `cond` is false, and a panic = a failed test. Python analogy: `pytest` functions living in the same file as the code.
+
+#### Substeps
+1. In `C:\KeyNav`, create `keynav/` and inside it the root `Cargo.toml` (contract below).
+2. From `keynav/`: `cargo new --lib keynav-core` and `cargo new keynav-windows`. Cargo notices the workspace and may add each one to `members` for you; check the root file afterwards.
+3. Delete the sample `add` function and its test that `cargo new --lib` generates; replace `lib.rs` with the contract.
+4. Add the path dependency to `keynav-windows/Cargo.toml`; make `main.rs` print the version.
+5. Fill the `todo!()` bodies. Before each command, predict the outcome.
+6. Run the checks under **Done when**. Commit when green (`feat: cargo workspace skeleton`).
+
+#### Contract
+```toml
+# keynav/Cargo.toml  (root: no [package], only the workspace)
+[workspace]
+members = ["keynav-core", "keynav-windows"]
+resolver = "3"          # dependency-resolver version that goes with edition 2024
+```
+```rust
+// keynav/keynav-core/src/lib.rs
+//! KeyNav core: pure logic, no OS code.   (`//!` = doc comment for the whole crate)
+
+/// The crate version, as written in keynav-core/Cargo.toml.   (`///` = doc comment for the next item)
+pub fn version() -> &'static str {
+    todo!()   // hint: env!(...)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_is_reachable() {
+        todo!()   // ✍ you write: assert that version() is not empty
+    }
+}
+```
+```rust
+// keynav/keynav-windows/src/main.rs
+fn main() {
+    todo!()   // print "KeyNav core v<version>" using keynav_core::version()
+}
+```
+
+#### Predict before running
+- `cargo test` **before** filling anything: does it compile? Does the test pass? (`todo!()` type-checks as any type, so it compiles, then panics at runtime.)
+- `cargo run` from `keynav/` with no `-p`: what happens when a workspace has exactly one binary?
+- What changes on disk after the first build? (Where do `target/` and `Cargo.lock` appear: in each crate or once at the root?)
 
 | Test | What it checks | Strategy |
 |---|---|---|
-| ✍ `core_is_reachable` | A `pub fn version() -> &'static str` in core returns a non-empty string. | Unit: your first `#[test]` + `assert!`. |
+| ✍ `core_is_reachable` | `version()` returns a non-empty string. | Unit: your first `#[test]` + `assert!`. |
 
-- **Done when:** `cargo test` from `keynav/` runs that test; `cargo run -p keynav-windows` prints the core's version.
+- **Done when:**
+  - `cargo test` from `keynav/` runs `core_is_reachable` and it passes.
+  - `cargo run -p keynav-windows` prints `KeyNav core v0.1.0`.
+  - `cargo fmt --check` and `cargo clippy` report nothing.
+  - `git status` shows no `target/` (already ignored by 0.2), and `Cargo.lock` *is* listed (applications commit it).
 
 ---
 
@@ -240,4 +289,4 @@ Likely ✍ test: the zone history (push, push, pop, check the rectangle; reset, 
 
 Sequences and chains (`g g`, a menu-like `a → b`), a Config state + Config UI, a Vim-type state, a tray icon, autostart, and a **single-`.exe` release published as a GitHub Release** (replacing the old Nuitka build). Possibly reuse `keynav-core` in a Wayland port.
 
-**Cleanup when the Rust release ships:** `git rm -r python_windows_dist/` (the old Python build kept since step 0.2).
+**At the first stable version (merge `rust-windows` → `master`):** `master` becomes Rust-only (the merge deletes the Python folders there); the README gains a line pointing to tag `v1-python` for the Python prototype; remove the reference worktree with `git worktree remove ..\keynav-python`.

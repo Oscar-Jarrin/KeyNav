@@ -15,7 +15,7 @@ The owner **knows Python and OOP/SOLID well, but is new to Rust.** So:
 - **`unsafe` is quarantined** in the Windows adapter module only, each block with a `// SAFETY:` comment saying what makes it valid.
 - **Don't invent requirements** for areas marked TBD (§7). Ask / propose in planning.
 - **Check docs before using a crate API** (docs.rs). The `windows` crate in particular changes signatures between versions; don't write them from memory.
-- **The Python code is the reference spec, not a template.** Port behaviour (§5), not structure or typos (`ScreenZonesMaganer`, `Middel`). Leave it untouched until the Rust version reaches parity.
+- **The Python code is the reference spec, not a template.** Port behaviour (§5), not structure or typos (`ScreenZonesMaganer`, `Middel`). It lives at tag `v1-python`, read through the worktree `C:\keynav-python` (§1); it is frozen there, never edited.
 - Windows host, PowerShell/Git Bash. Commit only when asked.
 
 ### Step-by-step development method
@@ -38,19 +38,30 @@ Rules that go with the loop:
 
 ## 1. Repo layout today
 
+**Branch `rust-windows` (this one): Rust only.**
 ```
-windows/src/            Python prototype (the reference behaviour)
-  keynav.py               entry point: builds KeyNav, which loops forever
-  StatesAndContext/       KeyNav (context), MouseState, TransparentState   -> State pattern
-  InputProcessing/        InputTracker (pynput listener), KeysToStrParser  -> "alt+shift+k" strings
-  hardwareSimulators/     MouseManager (clicks/move/scroll), ScreenZonesManager (3x3 drill-down math)
-  graphics/               GUI + DivisorLinesDrawer (PyQt5 click-through grid overlay)
-  configFiles/config_file.ini   key -> action name
-windows/Documentation/  README.pdf (user manual)
-linux-wayland/          stub README + keynav_diagram.png  <- the NEW target architecture (§4)
-python_windows_dist/    old Nuitka build of the Python version (~1000 files), kept on purpose as a fallback; delete in Layer 6 once the Rust release ships
+keynav/                 Rust workspace (created in PLAN step 0.3): keynav-core (lib) + keynav-windows (bin)
+docs/keynav_diagram.png the target architecture (§4)
+linux-wayland/          stub README
+CLAUDE.md PLAN.md CONCEPTS.md
 ```
-Rust code location is undecided (§7). Python is `3.12`; deps: pynput, mouse, PyQt5, pillow, numpy.
+
+**The Python prototype** is not on this branch. It is preserved at tag **`v1-python`** (= last `master` commit, `3d9f203`, pushed to GitHub) and checked out read-only in a **worktree at `C:\keynav-python`** (detached HEAD: never commit there). Paths in this file written as `py:` are relative to `C:\keynav-python\windows\src\`:
+```
+C:\keynav-python\
+  windows\src\            Python prototype (the reference behaviour)
+    keynav.py               entry point: builds KeyNav, which loops forever
+    StatesAndContext\       KeyNav (context), MouseState, TransparentState   -> State pattern
+    InputProcessing\        InputTracker (pynput listener), KeysToStrParser  -> "alt+shift+k" strings
+    hardwareSimulators\     MouseManager (clicks/move/scroll), ScreenZonesManager (3x3 drill-down math)
+    graphics\               GUI + DivisorLinesDrawer (PyQt5 click-through grid overlay)
+    configFiles\config_file.ini   key -> action name
+  windows\Documentation\  README.pdf (user manual)
+  python_windows_dist\    old Nuitka build (runnable fallback)
+```
+Python is `3.12`; deps: pynput, mouse, PyQt5, pillow, numpy. Remove the worktree after parity: `git worktree remove ..\keynav-python`.
+
+**Branches:** Rust work happens on `rust-windows`; `master` keeps the working Python version. Merge `rust-windows` into `master` at the first stable Rust version (parity, end of Layer 4); `master` then becomes Rust-only and the README points to tag `v1-python` for the prototype.
 
 **Toolchain status:** installed (2026-12-15). Rust stable `x86_64-pc-windows-msvc` via rustup (`winget install Rustlang.Rustup`, which runs silently and skips the MSVC prompt). The MS linker + Windows SDK come from VS Community 2022 as two individual components (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, `...Windows11SDK.26100`), not the full C++ workload.
 
@@ -199,7 +210,7 @@ while let Ok(ev) = rx.recv() { /* handle */ }
 
 ---
 
-## 4. Target architecture (from `linux-wayland/keynav_diagram.png`)
+## 4. Target architecture (from `docs/keynav_diagram.png`)
 
 ```
 InputListener -> BindTracker -> KeynavState -> Events Bus -> HUD
@@ -240,7 +251,7 @@ Proposed crate split (so a second OS port reuses the core): `keynav-core` (binds
 
 ## 5. Behaviour to preserve (from the Python version)
 
-Default config (`windows/src/configFiles/config_file.ini`, `key = action`):
+Default config (`py: configFiles/config_file.ini`, `key = action`):
 
 | Keys | Action | Keys | Action |
 |---|---|---|---|
@@ -255,7 +266,7 @@ Numbers: tick ≈ 30 ms (really `sleep(0.03)` + work time, so not fixed). Cursor
 
 ### Python defects (do not port)
 
-Grouped by root cause. Format: *what happens* → **Rust answer**. Paths are under `windows/src/`.
+Grouped by root cause. Format: *what happens* → **Rust answer**. Paths are `py:` paths (§1), under `C:\keynav-python\windows\src\`.
 
 **Control flow**
 1. **Recursive mode switch** (`StatesAndContext/KeyNav.py:26-41`). The toggle is called from *inside* the running loop and starts a new `while` loop, so the old loop's frames stay suspended forever. That's ~4-5 stack frames per toggle, and in principle a `RecursionError` after ~200 toggles. The `running = False` / `True` pair is dead code (nothing observes it in between). → **One flat main loop; `handle()` returns a `Transition` that the loop applies.**
@@ -321,7 +332,7 @@ Grouped by root cause. Format: *what happens* → **Rust answer**. Paths are und
 
 | Open decision | Notes |
 |---|---|
-| Where Rust lives | New top-level dir (e.g. `keynav/`) with a workspace vs inside `windows/`. Python stays as reference until parity. |
+| ~~Where Rust lives~~ | **Decided:** top-level `keynav/` workspace, on branch `rust-windows`. Python removed from this branch; kept at tag `v1-python`, read via worktree `C:\keynav-python`. |
 | Config format | Keep `.ini` vs move to TOML (`serde` + `toml`; supports nested/typed values, better for chains/sequences). |
 | Crates vs raw API | Use `windows` directly for hook + `SendInput` (more learning, more control) vs `rdev` / `enigo` (less code, less control, grab support limited). Leaning: `windows` directly. |
 | HUD tech | Raw layered window (`UpdateLayeredWindow` + GDI/Direct2D) vs `winit` + `softbuffer`/`tiny-skia`. |

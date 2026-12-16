@@ -1,8 +1,0 @@
-pynput
-threading
-PyQt5
-mouse
-tkinter
-configparser
-pillow
-numpy
