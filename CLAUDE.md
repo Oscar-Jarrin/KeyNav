@@ -40,9 +40,10 @@ Rules that go with the loop:
 
 **Branch `rust-windows` (this one): Rust only.**
 ```
-keynav/                 Rust workspace (created in PLAN step 0.3): keynav-core (lib) + keynav-windows (bin)
+Cargo.toml              workspace root (created in PLAN step 0.3): members = ["crates/*"]
+crates/keynav-core/     library: all logic, no OS code
+crates/keynav-windows/  binary: Windows edge + main
 docs/keynav_diagram.png the target architecture (§4)
-linux-wayland/          stub README
 CLAUDE.md PLAN.md CONCEPTS.md
 ```
 
@@ -332,11 +333,11 @@ Grouped by root cause. Format: *what happens* → **Rust answer**. Paths are `py
 
 | Open decision | Notes |
 |---|---|
-| ~~Where Rust lives~~ | **Decided:** top-level `keynav/` workspace, on branch `rust-windows`. Python removed from this branch; kept at tag `v1-python`, read via worktree `C:\keynav-python`. |
+| ~~Where Rust lives~~ | **Decided:** workspace at the repo root, crates in `crates/`, on branch `rust-windows`. Python removed from this branch; kept at tag `v1-python`, read via worktree `C:\keynav-python`. |
 | Config format | Keep `.ini` vs move to TOML (`serde` + `toml`; supports nested/typed values, better for chains/sequences). |
 | Crates vs raw API | Use `windows` directly for hook + `SendInput` (more learning, more control) vs `rdev` / `enigo` (less code, less control, grab support limited). Leaning: `windows` directly. |
 | HUD tech | Raw layered window (`UpdateLayeredWindow` + GDI/Direct2D) vs `winit` + `softbuffer`/`tiny-skia`. |
 | Key identity | Virtual-key vs scan code vs char (hard problem 6). |
 | State representation | `enum` (closed, simple) vs `Box<dyn State>` (open, more boilerplate). |
-| Vim-type state | Only a stub heading in `linux-wayland/README.md`; behaviour undefined. |
-| Wayland port | Deferred; language undecided now that the core may be Rust (a shared `keynav-core` is possible). |
+| Vim-type state | Behaviour undefined (only named as a planned state). |
+| Wayland port | Deferred; edge language undecided. **Not a long-lived branch:** platforms live side by side as folders; the port is a short branch merged into `master`. If Rust: `crates/keynav-wayland` depending on `keynav-core`. If another language: its own top-level folder, reusing the core via a C-ABI library (FFI) or as a separate process over IPC (the message enums become socket messages). Wayland has no global key hook: input likely via `evdev` + `uinput`, overlay via `layer-shell`. What keeps every option open: `keynav-core` stays OS-free and talks only through traits and message enums. |
