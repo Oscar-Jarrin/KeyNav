@@ -79,7 +79,7 @@ The core can't even *see* the `windows` crate, because it isn't in its `Cargo.to
 
 ## Progress
 
-- [ ] **Layer 0**: Setup & hygiene
+- [x] **Layer 0**: Setup & hygiene
 - [ ] **Layer 1**: Walking skeleton (every box exists, prints)
 - [ ] **Layer 2**: States & mode switching (swallowing, mode square)
 - [ ] **Layer 3**: Binds, BindTracker, Config
@@ -132,7 +132,8 @@ What each layer lets you *see*:
   7. **Commit** (one commit, e.g. `chore: repo hygiene before Rust rewrite`).
 - **Done when:** `git status` is clean, step 1 returns nothing, and `git ls-files` shows only source, docs and config.
 
-### 0.3 Workspace
+### 0.3 Workspace ✅ *done 2026-12-19*
+- **Result:** root virtual manifest + `crates/keynav-core` (lib, `version()` + test) + `crates/keynav-windows` (bin) printing `KeyNav core v0.1.0`; test, fmt and clippy clean. Gotcha met: `cargo new` run while the root `Cargo.toml` was still empty created a nested `.git` in `keynav-core`, which blocked `git add`; it was removed.
 - **Goal:** the two-crate skeleton compiles, runs one test, and the binary calls into the library.
 - **Concepts:** [crates, modules, workspace](CONCEPTS.md#cargo-crates-modules), [tests](CONCEPTS.md#tests).
 

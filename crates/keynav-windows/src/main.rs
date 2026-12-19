@@ -1,4 +1,4 @@
 use keynav_core::version;
 fn main() {
-    println!("v{}", version());
+    println!("KeyNav core v{}", version());
 }
