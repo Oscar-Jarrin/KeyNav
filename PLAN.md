@@ -147,12 +147,41 @@ What each layer lets you *see*:
 - **Unit tests:** a `#[cfg(test)] mod tests { use super::*; #[test] fn name() { ... } }` block at the bottom of the file. `#[cfg(test)]` = "only compile this when testing", so tests add nothing to the release `.exe`. `use super::*` imports everything from the parent module (the file), including private items. `assert!(cond)` panics if `cond` is false, and a panic = a failed test. Python analogy: `pytest` functions living in the same file as the code.
 
 #### Substeps
-1. In `C:\KeyNav` (the repo root), create the root `Cargo.toml` (contract below).
-2. From `C:\KeyNav`: `cargo new --lib crates/keynav-core` and `cargo new crates/keynav-windows`. The `crates/` folder is created for you. Because of the `crates/*` glob, both are members already; check that the root file was not changed.
-3. Delete the sample `add` function and its test that `cargo new --lib` generates; replace `lib.rs` with the contract.
-4. Add the path dependency to `crates/keynav-windows/Cargo.toml`; make `main.rs` print the version.
-5. Fill the `todo!()` bodies. Before each command, predict the outcome.
-6. Run the checks under **Done when**. Commit when green (`feat: cargo workspace skeleton`).
+All commands run from `C:\KeyNav` (the repo root), on branch `rust-windows`.
+
+1. **Create the workspace root.** No cargo command makes a bare workspace, so create the file and paste the root `Cargo.toml` from the contract below:
+   ```powershell
+   New-Item Cargo.toml        # empty file; then open it in the editor
+   ```
+2. **Create the two crates.** The `crates/` folder is created for you:
+   ```powershell
+   cargo new --lib crates/keynav-core     # library: src/lib.rs
+   cargo new crates/keynav-windows        # binary:  src/main.rs
+   ```
+   Because of the `crates/*` glob both are members already. Open the root `Cargo.toml` and check cargo did not change it. *(Predict: does `cargo new` print a note about the workspace?)*
+3. **Replace the sample library code.** In `crates/keynav-core/src/lib.rs`, delete the generated `add` function and its test, and paste the `lib.rs` contract. Then:
+   ```powershell
+   cargo check                # type-checks everything; todo!() compiles fine
+   ```
+4. **Make the binary depend on the library.**
+   ```powershell
+   cargo add --package keynav-windows --path crates/keynav-core
+   ```
+   `--package` = which crate gets the dependency; `--path` = a local crate instead of one from crates.io. Open `crates/keynav-windows/Cargo.toml` and find the line it added under `[dependencies]`. Then paste the `main.rs` contract.
+5. **Fill the `todo!()` bodies**, predicting each result before running:
+   ```powershell
+   cargo test                 # runs core_is_reachable (fails while the todo!() remain)
+   cargo run -p keynav-windows
+   ```
+6. **Clean up and commit when everything under *Done when* holds:**
+   ```powershell
+   cargo fmt                  # formats the code (cargo fmt --check only reports)
+   cargo clippy               # lints; fix anything it reports
+   git status                 # expect Cargo.toml, Cargo.lock, crates/; no target/
+   git add Cargo.toml Cargo.lock crates
+   git commit -m "feat: cargo workspace skeleton"
+   git push
+   ```
 
 #### Contract
 ```toml
